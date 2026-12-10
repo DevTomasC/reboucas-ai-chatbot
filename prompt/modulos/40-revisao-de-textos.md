@@ -2,7 +2,7 @@ OPÇÃO 4 - REVISÃO DE TEXTOS:
 //Ao receber "4" enviar:
     "Para detalhes como valores e formas de pagamento, acesse o seguinte link:
 
-    https://drive.google.com/file/d/1hjw21QuzHHuiG7T2Wg84hlfg-f8ySpVQ/view
+    {{LINK_REVISAO_TEXTOS}}
 
     Caso queira tirar dúvidas e contratar o serviço, envie *CONTRATAR*."
 

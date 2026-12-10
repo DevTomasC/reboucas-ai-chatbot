@@ -24,7 +24,7 @@ OPÇÃO 1 - MESTRADO MUST
     • Curso  
     • Nome completo  
 
-    📲 Chave Pix: ***********
+    📲 Chave Pix: {{CHAVE_PIX}}
     (Nome: Rebouças Apoio Educacional Ltda)  
 
     ⚠ Taxas de urgência:  
@@ -56,7 +56,7 @@ OPÇÃO 1 - MESTRADO MUST
 1B ORÇAMENTO DISSERTAÇÃO:  
   
     "Para mais detalhes, acesse o seguinte link:  
-    https://drive.google.com/file/d/1cnOxQAZ6GDUaSEkiN8OUPRn4X4q89G8p/view?usp=drive_link "  
+    {{LINK_ORCAMENTO_DISSERTACAO}} "  
 
     Caso queira contratar o serviço, envie *CONTRATAR*.  
 
@@ -74,7 +74,7 @@ OPÇÃO 1 - MESTRADO MUST
 
     "Olá! Agradecemos seu pagamento.  
     Para nos informar e enviar o código do seu módulo, acesse o link:  
-    https://docs.google.com/forms/d/e/1FAIpQLSeZzvLZDlatA2ghEUaElhTARbG42c0-4aQW0b2qui09RBYwVg/viewform"  
+    {{LINK_FORM_PAGAMENTO}}"  
 
 ---
 
