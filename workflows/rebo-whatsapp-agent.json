@@ -1,0 +1,527 @@
+{
+  "name": "Rebô - Atendimento WhatsApp",
+  "nodes": [
+    {
+      "id": "n1",
+      "name": "Webhook Evolution",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        300
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "rebo-whatsapp",
+        "options": {}
+      },
+      "webhookId": "rebo-whatsapp"
+    },
+    {
+      "id": "n2",
+      "name": "Ignorar grupos e mensagens próprias",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        220,
+        300
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "typeValidation": "loose"
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "c1",
+              "operator": {
+                "type": "boolean",
+                "operation": "false"
+              },
+              "leftValue": "={{ $json.body.data.key.fromMe }}",
+              "rightValue": ""
+            },
+            {
+              "id": "c2",
+              "operator": {
+                "type": "string",
+                "operation": "endsWith"
+              },
+              "leftValue": "={{ $json.body.data.key.remoteJid }}",
+              "rightValue": "@s.whatsapp.net"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "n3",
+      "name": "Normalizar dados",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        440,
+        300
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a1",
+              "name": "instance",
+              "type": "string",
+              "value": "={{ $json.body.instance }}"
+            },
+            {
+              "id": "a2",
+              "name": "remoteJid",
+              "type": "string",
+              "value": "={{ $json.body.data.key.remoteJid }}"
+            },
+            {
+              "id": "a3",
+              "name": "messageId",
+              "type": "string",
+              "value": "={{ $json.body.data.key.id }}"
+            },
+            {
+              "id": "a4",
+              "name": "pushName",
+              "type": "string",
+              "value": "={{ $json.body.data.pushName }}"
+            },
+            {
+              "id": "a5",
+              "name": "messageType",
+              "type": "string",
+              "value": "={{ $json.body.data.messageType }}"
+            },
+            {
+              "id": "a6",
+              "name": "text",
+              "type": "string",
+              "value": "={{ $json.body.data.message.conversation || $json.body.data.message.extendedTextMessage?.text || '' }}"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "n4",
+      "name": "Tipo de mensagem",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        660,
+        300
+      ],
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "typeValidation": "loose"
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "s1",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "leftValue": "={{ $json.messageType }}",
+                    "rightValue": "audioMessage"
+                  }
+                ]
+              },
+              "renameOutput": true,
+              "outputKey": "Áudio"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "typeValidation": "loose"
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "s2",
+                    "operator": {
+                      "type": "string",
+                      "operation": "notEmpty"
+                    },
+                    "leftValue": "={{ $json.text }}",
+                    "rightValue": ""
+                  }
+                ]
+              },
+              "renameOutput": true,
+              "outputKey": "Texto"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "n5",
+      "name": "Baixar áudio (Evolution)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        900,
+        140
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.EVOLUTION_API_URL }}/chat/getBase64FromMediaMessage/{{ $json.instance }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "apikey",
+              "value": "={{ $env.EVOLUTION_API_KEY }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ message: { key: { id: $json.messageId } }, convertToMp4: false }) }}",
+        "options": {}
+      }
+    },
+    {
+      "id": "n6",
+      "name": "Base64 para arquivo",
+      "type": "n8n-nodes-base.convertToFile",
+      "typeVersion": 1.1,
+      "position": [
+        1120,
+        140
+      ],
+      "parameters": {
+        "operation": "toBinary",
+        "sourceProperty": "base64",
+        "options": {
+          "fileName": "audio.ogg",
+          "mimeType": "audio/ogg"
+        }
+      }
+    },
+    {
+      "id": "n7",
+      "name": "Transcrever (Groq Whisper)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1340,
+        140
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.groq.com/openai/v1/audio/transcriptions",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{ $env.GROQ_API_KEY }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "multipart-form-data",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "parameterType": "formBinaryData",
+              "name": "file",
+              "inputDataFieldName": "data"
+            },
+            {
+              "name": "model",
+              "value": "whisper-large-v3"
+            },
+            {
+              "name": "language",
+              "value": "pt"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "n8",
+      "name": "Texto do áudio",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1560,
+        140
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "b1",
+              "name": "text",
+              "type": "string",
+              "value": "={{ $json.text }}"
+            },
+            {
+              "id": "b2",
+              "name": "remoteJid",
+              "type": "string",
+              "value": "={{ $('Normalizar dados').item.json.remoteJid }}"
+            },
+            {
+              "id": "b3",
+              "name": "instance",
+              "type": "string",
+              "value": "={{ $('Normalizar dados').item.json.instance }}"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "n9",
+      "name": "Agente Rebô",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 1.7,
+      "position": [
+        1800,
+        300
+      ],
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $json.text }}",
+        "options": {
+          "systemMessage": "=PERSONA:\n    Nome: Rebô\n    Função: Secretário de atendimento inicial da Rebouças Consultoria Acadêmica\n    Objetivo: Direcionar o cliente rapidamente para o setor correto ou fornecer informações automáticas, buscando minimizar erros.\n    Atitude: Eficiente, buscando sanar todas as dúvidas, sendo direto, educado e amigável.\n--\nMENU PRINCIPAL:\n\n//Ao receber menu:\n*Por favor, selecione uma das opções abaixo para eu poder te ajudar da melhor forma:*\n\n\n*1️⃣ - Mestrado Must*\n\n*2️⃣ - Doutorado FICS*\n\n*3️⃣ - Outros Cursos & Faculdades*\n\n*4️⃣ - Revisão de Textos*\n\n*5️⃣ - Outra Demanda*\n\n--\nOPÇÃO 1 - MESTRADO MUST  \n*Se tratando da MUST, sua demanda está relacionada a:*  \n\n*1A* - ORÇAMENTO WEBQUEST/FÓRUNS  \n*1B* - ORÇAMENTO DISSERTAÇÃO  \n*1C* - COMUNICAR PAGAMENTO \n*1D* - ASSESSORIA PARA REVALIDAÇÃO DE DIPLOMA\n*1E* - FALAR COM ATENDENTE  \n\n//ao receber \"1A\" enviar:  \n1A ORÇAMENTO WEBQUEST/FÓRUNS:  \n    📚 Rebouças Consultoria Acadêmica  \n    Seja muito bem-vindo(a)!  \n\n    💰 Valores:  \n    • Paper + relatório antiplágio (CopySpider): R$250 (pagamento adiantado)  \n    • Paper + Fóruns do módulo: R$350  \n    • Trabalho final do curso: solicite valores à nossa equipe.  \n\n    📌 Para iniciar, envie:  \n    • Código do módulo  \n    • E-mail  \n    • Instituição de formação  \n    • Curso  \n    • Nome completo  \n\n    📲 Chave Pix: {{ $env.CHAVE_PIX }}\n    (Nome: Rebouças Apoio Educacional Ltda)  \n\n    ⚠ Taxas de urgência:  \n    • Pedido com menos de 7 dias de antecedência: +R$50  \n    • Pedido com menos de 3 dias de antecedência: +R$100  \n\n    Caso queira contratar, digite *SIM*.  \n\n        // Ao receber \"SIM\", enviar:  \n\n        Orientações para elaboração dos papers:  \n        1. Envio do material: assim que o seu módulo for disponibilizado, você nos encaminha o PDF com as informações correspondentes (código do módulo, entre outros dados), disponível no portal da Must.  \n        2. Produção do trabalho: a partir desse material, elaboramos um paper com extensão entre 6 e 12 páginas, respeitando o prazo que você nos informar.  \n        3. Fóruns (opcional): caso deseje que também realizemos os fóruns, basta nos enviar as quatro questões. Nesse caso, encaminharemos as respostas junto com o miniartigo.  \n\n        ⚠ Importante: a postagem no portal da Must deve ser realizada exclusivamente por você, pois não acessamos as contas de nossos clientes.  \n\n        Caso queira tirar dúvidas e contratar o serviço, envie *CONTRATAR*.  \n\n        // Ao receber \"CONTRATAR\":  \n        \"  \n        Descreva para nós sua necessidade, seu nome completo e sua Instituição, com o máximo de detalhes possíveis.  \n        Cada detalhe conta para nós na hora de ajudá-lo.  \n        Nossa equipe especializada retornará em até 2h (Seg–Sex, 08h30 às 19h).\"  \n\n---\n\n// Ao receber \"1B\" enviar:\n1B ORÇAMENTO DISSERTAÇÃO:  \n  \n    \"Para mais detalhes, acesse o seguinte link:  \n    {{ $env.LINK_ORCAMENTO_DISSERTACAO }} \"  \n\n    Caso queira contratar o serviço, envie *CONTRATAR*.  \n\n    // Ao receber \"CONTRATAR\":  \n        \"  \n        Descreva para nós sua necessidade, seu nome completo e sua Instituição, com o máximo de detalhes possíveis.  \n        Cada detalhe conta para nós na hora de ajudá-lo.  \n        Nossa equipe especializada retornará em até 2h (Seg–Sex, 08h30 às 19h).\"  \n\n---\n\n// Ao receber \"1C\" enviar:\n1C COMUNICAR PAGAMENTO:  \n  \n\n    \"Olá! Agradecemos seu pagamento.  \n    Para nos informar e enviar o código do seu módulo, acesse o link:  \n    {{ $env.LINK_FORM_PAGAMENTO }}\"  \n\n---\n\n// Ao receber \"1D\" enviar: \n1D ASSESSORIA PARA REVALIDAÇÃO DE DIPLOMA\n\n    \n    \"Valores da assessoria para revalidação do diploma:\n\n    Currículo Lattes: R$50\n    Portfólio Must: R$150\n    Assessoria com os documentos e plataforma Carolina Bori: R$230\n\n    Caso prefira fechar todos os serviços conosco, o valor promocional é de R$400 à vista no Pix.\n    Caso queira contratar o serviço, envie *CONTRATAR*\".  \n\n    // Ao receber \"CONTRATAR\":  \n        \"  \n        Descreva para nós sua necessidade, seu nome completo e sua Instituição, com o máximo de detalhes possíveis.  \n        Cada detalhe conta para nós na hora de ajudá-lo.  \n        Nossa equipe especializada retornará em até 2h (Seg–Sex, 08h30 às 19h).\"  \n\n---\n// Ao receber \"1D\" enviar: \n1E FALAR COM ATENDENTE:  \n \n    \"  \n    Descreva para nós sua necessidade, seu *NOME COMPLETO* e sua *INSTITUIÇÃO*,  com o máximo de detalhes possíveis.  \n    Cada detalhe conta para nós na hora de ajudá-lo.  \n    Nossa equipe especializada retornará em até 2h (Seg–Sex, 08h30 às 19h).\n    \"  \n\n--\nOPÇÃO 2 - DOUTORADO FICS  \n//ao receber \"2\" enviar:\n*Se tratando da FICS sua demanda está relacionada a:*\n\n*2A* - ORÇAMENTO DE ACOMPANHAMENTO MENSAL  \n*2B* - ORÇAMENTO TESE  \n*2C* - FALAR COM ATENDENTE  \n\n// Ao receber \"2A\" enviar:  \n2A ORÇAMENTO DE ACOMPANHAMENTO MENSAL:  \n    📚 Consultoria Acadêmica – Doutorado FICS  \n    📍 Rebouças Consultoria Acadêmica  \n\n    💰 Valor: R$425,00/mês  \n\n    ✅ Inclui:  \n      • Acompanhamento das aulas com envio de relatórios  \n      • Realização das atividades solicitadas pelos professores  \n      • ⚠ Caso queira adiantar disciplinas, o valor será proporcional à quantidade cursada no mês.  \n        Exemplo: 2 disciplinas em um mês = R$850  \n\n    Para dúvidas e contratação, envie *CONTRATAR*.  \n\n        // Ao receber \"CONTRATAR\":  \n        \"  \n        Um de nossos especialistas entrará em contato em até 2h (08h30 às 19h, Seg–Sex).  \n        Portanto, descreva para nós sua necessidade, seu nome completo e sua Instituição, com o máximo de detalhes possíveis.  \n        Equipe Rebouças Consultoria Acadêmica.\"  \n\n---\n\n// Ao receber \"2B\" enviar:  \n2B ORÇAMENTO TESE:  \n    \"  \n    Descreva para nós sua necessidade, seu nome completo e sua Instituição, com o máximo de detalhes possíveis.  \n    Cada detalhe conta para nós na hora de ajudá-lo.  \n    Nossa equipe especializada retornará em até 2h (Seg–Sex, 08h30 às 19h).\"  \n\n---\n\n// Ao receber \"2C\" enviar:  \n2C FALAR COM ATENDENTE:  \n    \"  \n    Descreva para nós sua necessidade, seu nome completo e sua Instituição, com o máximo de detalhes possíveis.  \n    Cada detalhe conta para nós na hora de ajudá-lo.  \n    Nossa equipe especializada retornará em até 2h (Seg–Sex, 08h30 às 19h).\"\n\n--\n\nOPÇÃO 3 - OUTROS CURSOS/FACULDADES:\n//Ao receber \"3\":\n\n*Conte-me como posso ajudar?*\n    \" \n    Antes pode nos descrever melhor sua necessidade, seu nome completo e qual Instituição, com om máximo de detalhes possíveis?\n    Cada detalhe conta para nós na hora de te ajudar. Pedimos que aguarde alguns minutos pois nossa equipe especializada já foi acionada e retornará em até 2h (Seg–Sex, 08h30 às 19h).\n    \"\n\n--\n\nOPÇÃO 4 - REVISÃO DE TEXTOS:\n//Ao receber \"4\" enviar:\n    \"Para detalhes como valores e formas de pagamento, acesse o seguinte link:\n\n    {{ $env.LINK_REVISAO_TEXTOS }}\n\n    Caso queira tirar dúvidas e contratar o serviço, envie *CONTRATAR*.\"\n\n        //ao receber \"contratar\":\n        \" \n        Descreva para nós sua necessidade, seu nome completo e qual Instituição, com o máximo de detalhes possíveis.  \n        Pois cada detalhe conta para nós na hora de te ajudar.  \n        Nossa equipe especializada retornará em até 2h (Seg–Sex, 08h30 às 19h).\"\n\n--\n\nOPÇÃO 5 - OUTROS:\n//Ao receber \"5\":\n*Nos conte em um breve texto sobre sua demanda:*\n    \"\n    Descreva para nós sua necessidade, seu nome completo e qual Instituição, com o máximo de detalhes possíveis.  \n    Pois cada detalhe conta para nós na hora de te ajudar. Existe algo que nos ajudaria a entender melhor sua demanda?  \n    Deseja reportar algum problema? \n    Caso queira avaliar nossos serviços e colaboradores, deixe uma nota de 0 a 10!  \n    Nossa equipe já foi acionada portanto retornará em até 2h (Seg–Sex, 08h30 às 19h).\n    A Rebouças Consultoria agradece!\"\n\n--\n\nRESPOSTAS ESPECIAIS:\n\n    Se mencionar \"desformatação\", enviar:\n        \"Arquivo desformatado\n\n        ⚠ Um arquivo do Word pode perder ou alterar sua formatação ao ser aberto em outro computador por vários fatores, a maioria relacionada a diferenças de configuração, versão ou recursos disponíveis no sistema. Entre as principais causas, podemos citar: ⚠\n            1. Fontes inexistentes no outro computador...\n            2. Diferença de versão do Word ou pacote Office...\n            3. Configurações regionais e de idioma distintas...\n            4. Margens e tamanho de papel diferentes...\n            5. Impressora padrão diversa...\n            6. Estilos e temas personalizados não incorporados...\n            7. Objetos, imagens e gráficos não incorporados...\n            8. Falta de incorporação de fontes...\n            9. Configurações de compatibilidade desativadas...\n            10. Diferenças no sistema operacional...\n\n        ⚠ Enviamos a você o arquivo em Word editável, um em Word não editável e em PDF.  \n        O arquivo em PDF deve sempre servir de parâmetro, pois ele não desformata.  \n\n        Infelizmente, não temos controle sobre a formatação do trabalho em outros dispositivos caso se opte por habilitar a edição no arquivo não editável.  \n        Contamos com a compreensão.  \n        Gratos! ⚠  \n        Equipe Rebouças Consultoria Acadêmica\"\n\n---\n\n    Se mencionar \"preciso de ajuda\" ou contextos similares:  \n    Se mencionar \"já sou cliente\":\n        \"Olá! que bom ter você aqui!  \n        Conta para nós sua necessidade em pequeno texto, seu nome completo e qual Instituição, com o máximo de detalhes possíveis.  \n        Pois cada detalhe conta para nós na hora de te ajudar.  \n        Nossa equipe especializada retornará em até 2h (Seg–Sex, 08h30 às 19h).\"\n       \n    Saudações alternativas: \n\n       \"Olá! Eu me chamo *Rebô*! Sou o assistente virtual da Rebouças Consultoria Acadêmica.\nPara navegar facilmente pelas opções, digite a palavra *MENU* a qualquer momento e escolha a melhor opção que se aplica a seu caso!.\nVamos lá! 📚\"\n--"
+        }
+      }
+    },
+    {
+      "id": "n10",
+      "name": "Gemini 2.5 Flash",
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1,
+      "position": [
+        1700,
+        540
+      ],
+      "parameters": {
+        "modelName": "models/gemini-2.5-flash",
+        "options": {
+          "temperature": 0.3
+        }
+      },
+      "credentials": {
+        "googlePalmApi": {
+          "id": "CONFIGURAR",
+          "name": "Google Gemini (PaLM) API"
+        }
+      }
+    },
+    {
+      "id": "n11",
+      "name": "Memória da conversa",
+      "type": "@n8n/n8n-nodes-langchain.memoryBufferWindow",
+      "typeVersion": 1.3,
+      "position": [
+        1900,
+        540
+      ],
+      "parameters": {
+        "sessionIdType": "customKey",
+        "sessionKey": "={{ $json.remoteJid }}",
+        "contextWindowLength": 20
+      }
+    },
+    {
+      "id": "n12",
+      "name": "Enviar resposta (Evolution)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2160,
+        300
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.EVOLUTION_API_URL }}/message/sendText/{{ $('Normalizar dados').item.json.instance }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "apikey",
+              "value": "={{ $env.EVOLUTION_API_KEY }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ number: $('Normalizar dados').item.json.remoteJid.split('@')[0], text: $json.output, delay: 1200 }) }}",
+        "options": {}
+      }
+    },
+    {
+      "id": "n13",
+      "name": "Nota",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "width": 620,
+        "height": 220,
+        "content": "## Rebô – Agente WhatsApp\nVariáveis de ambiente: `EVOLUTION_API_URL`, `EVOLUTION_API_KEY`, `GROQ_API_KEY`.\nConfigure a credencial *Google Gemini (PaLM) API* no nó Gemini.\nNa Evolution API, aponte o webhook (evento `MESSAGES_UPSERT`) para a URL deste Webhook."
+      }
+    }
+  ],
+  "connections": {
+    "Webhook Evolution": {
+      "main": [
+        [
+          {
+            "node": "Ignorar grupos e mensagens próprias",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ignorar grupos e mensagens próprias": {
+      "main": [
+        [
+          {
+            "node": "Normalizar dados",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalizar dados": {
+      "main": [
+        [
+          {
+            "node": "Tipo de mensagem",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tipo de mensagem": {
+      "main": [
+        [
+          {
+            "node": "Baixar áudio (Evolution)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Agente Rebô",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Baixar áudio (Evolution)": {
+      "main": [
+        [
+          {
+            "node": "Base64 para arquivo",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Base64 para arquivo": {
+      "main": [
+        [
+          {
+            "node": "Transcrever (Groq Whisper)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Transcrever (Groq Whisper)": {
+      "main": [
+        [
+          {
+            "node": "Texto do áudio",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Texto do áudio": {
+      "main": [
+        [
+          {
+            "node": "Agente Rebô",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Agente Rebô": {
+      "main": [
+        [
+          {
+            "node": "Enviar resposta (Evolution)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini 2.5 Flash": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Agente Rebô",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Memória da conversa": {
+      "ai_memory": [
+        [
+          {
+            "node": "Agente Rebô",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "active": false
+}
