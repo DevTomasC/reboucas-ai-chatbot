@@ -1,0 +1,17 @@
+# Sistema / editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Segredos e credenciais (nunca versionar)
+.env
+.env.*
+*.key
+credentials*.json
+
+# Exports do n8n com credenciais
+*.credentials.json
+
+# Exceção: modelo de variáveis
+!.env.example
