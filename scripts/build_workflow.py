@@ -1,14 +1,35 @@
-"""Gera workflows/rebo-whatsapp-agent.json embutindo prompt/build/prompt_final.txt."""
-import json, pathlib, re
+"""Gera workflows/rebo-whatsapp-agent.json a partir de prompt/build/prompt_final.txt.
 
-root = pathlib.Path(__file__).resolve().parent.parent
-prompt = (root / "prompt/build/prompt_final.txt").read_text(encoding="utf-8").replace("\r\n", "\n")
-# Placeholders {{NOME}} do prompt viram expressões n8n lidas de variáveis de ambiente
-# (nenhum link, chave ou dado sensível fica no repositório).
-prompt = "=" + re.sub(r"\{\{([A-Z_]+)\}\}", r"{{ $env.\1 }}", prompt)
+Uso:  py scripts/build_workflow.py
 
-EVO = "={{ $env.EVOLUTION_API_URL }}"
+- Placeholders {{NOME}} do prompt viram expressões n8n `{{ $env.NOME }}`,
+  de modo que nenhum link, chave ou dado sensível fica no repositório.
+- O build falha se algum placeholder não estiver declarado em .env.example.
+"""
+import json
+import pathlib
+import re
+import sys
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+PROMPT_FILE = ROOT / "prompt/build/prompt_final.txt"
+ENV_EXAMPLE = ROOT / ".env.example"
+OUTPUT_FILE = ROOT / "workflows/rebo-whatsapp-agent.json"
+PLACEHOLDER = re.compile(r"\{\{([A-Z][A-Z0-9_]*)\}\}")
+
+
+def load_prompt() -> str:
+    text = PROMPT_FILE.read_text(encoding="utf-8").replace("\r\n", "\n")
+    declared = set(re.findall(r"^([A-Z][A-Z0-9_]*)=", ENV_EXAMPLE.read_text(encoding="utf-8"), re.M))
+    missing = sorted(set(PLACEHOLDER.findall(text)) - declared)
+    if missing:
+        sys.exit(f"Placeholders sem declaração em .env.example: {', '.join(missing)}")
+    return "=" + PLACEHOLDER.sub(r"{{ $env.\1 }}", text)
+
+
+prompt = load_prompt()
 HDR_EVO = {"parameters": [{"name": "apikey", "value": "={{ $env.EVOLUTION_API_KEY }}"}]}
+
 
 def node(id_, name, type_, ver, pos, params, **extra):
     return {"id": id_, "name": name, "type": type_, "typeVersion": ver,
@@ -113,8 +134,13 @@ connections = {
     "Memória da conversa": {"ai_memory": [[{"node": "Agente Rebô", "type": "ai_memory", "index": 0}]]},
 }
 
-wf = {"name": "Rebô - Atendimento WhatsApp", "nodes": nodes, "connections": connections,
-      "settings": {"executionOrder": "v1"}, "active": False}
-out = root / "workflows/rebo-whatsapp-agent.json"
-out.write_text(json.dumps(wf, ensure_ascii=False, indent=2), encoding="utf-8")
-print("ok", out, len(nodes), "nodes")
+def main() -> None:
+    workflow = {"name": "Rebô - Atendimento WhatsApp", "nodes": nodes, "connections": connections,
+                "settings": {"executionOrder": "v1"}, "active": False}
+    OUTPUT_FILE.parent.mkdir(parents=True, exist_ok=True)
+    OUTPUT_FILE.write_text(json.dumps(workflow, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    print(f"OK: {OUTPUT_FILE.relative_to(ROOT)} ({len(nodes)} nós)")
+
+
+if __name__ == "__main__":
+    main()
