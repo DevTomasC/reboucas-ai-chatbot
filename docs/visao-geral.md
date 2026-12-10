@@ -72,7 +72,6 @@ Cada opção do menu possui fluxos específicos com:
 - **Sistemas de mensageria** para comunicação
 
 ## Métricas de Sucesso
-- **145.504** interações registradas
 - Tempo médio de triagem reduzido
 - Taxa de encaminhamento correto aumentada
 - Satisfação do cliente medido através de notas (0-10)
